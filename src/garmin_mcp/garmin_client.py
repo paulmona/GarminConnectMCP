@@ -13,6 +13,8 @@ from garminconnect import (
 )
 
 from .config import CredentialsNotConfiguredError, Settings
+from .hybrid_api import HybridApi
+from .personal_api import PersonalApiClient
 
 T = TypeVar("T")
 
@@ -20,17 +22,22 @@ logger = logging.getLogger(__name__)
 
 
 class GarminClient:
-    """Wrapper around garminconnect.Garmin with automatic session persistence."""
+    """Provides the Garmin API: official where a Personal API key is set, garminconnect otherwise."""
 
     def __init__(self, settings: Settings | None = None) -> None:
         self._settings = settings or Settings.load()
-        self._client: Garmin | None = None
+        self._client: Garmin | HybridApi | None = None
 
     @property
-    def api(self) -> Garmin:
-        """Return an authenticated Garmin instance, creating one if needed."""
+    def api(self) -> Garmin | HybridApi:
+        """Return the API the tools call, creating it if needed."""
         if self._client is None:
-            self._client = self._authenticate()
+            key = self._settings.personal_api_key
+            if key:
+                personal = PersonalApiClient(key, self._settings.session_dir / "personal_api_token.json")
+                self._client = HybridApi(personal, self._authenticate if self._settings.has_login else None)
+            else:
+                self._client = self._authenticate()
         return self._client
 
     def invalidate(self) -> None:
@@ -40,13 +47,22 @@ class GarminClient:
     def call_with_retry(self, fn: Callable[[Garmin], T]) -> T:
         """Call fn(api) with one automatic re-auth retry on auth failure."""
         try:
-            return fn(self.api)
+            return self._call(fn)
         except CredentialsNotConfiguredError:
             raise
         except GarminConnectAuthenticationError:
             logger.warning("Auth error during call, re-authenticating")
             self.invalidate()
-            return fn(self.api)
+            return self._call(fn)
+
+    def _call(self, fn: Callable[[Garmin], T]) -> T:
+        api = self.api
+        if not isinstance(api, HybridApi):
+            return fn(api)
+        api.begin_call()
+        result = fn(api)
+        api.raise_if_unserved()
+        return result
 
     def _authenticate(self) -> Garmin:
         """Authenticate with Garmin Connect, using cached tokens if available."""
