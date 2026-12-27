@@ -192,6 +192,12 @@ class TestDailyHealth:
         assert health.get_weekly_stress(api, "2026-12-23", 1) == [{"calendarDate": "2026-12-17", "value": 26}]
         assert health.get_weekly_intensity_minutes(api, "2026-12-23", 1)[0]["vigorousValue"] == 140
 
+    def test_weekly_stress_rounds_down_like_garmin(self, tmp_path):
+        levels = {"2026-12-22": 26, "2026-12-23": 27}
+        rows = [{"calendarDate": d, "stress": {"avgLevel": v}} for d, v in levels.items()]
+        api, _ = _hybrid(tmp_path, {SUMMARIES: {"data": rows}})
+        assert health.get_weekly_stress(api, "2026-12-23", 1)[0]["value"] == 26
+
 
 SEARCH = "/activitylist-service/activities/search/activities"
 TYPES = "/activity-service/activity/activityTypes/simple"
@@ -206,13 +212,6 @@ ACTIVITY = {
     "hrTimeInZone_2": 600.0,
     "powerTimeInZone_1": 30.0,
 }
-
-
-    def test_weekly_stress_rounds_down_like_garmin(self, tmp_path):
-        levels = {"2026-12-22": 26, "2026-12-23": 27}
-        rows = [{"calendarDate": d, "stress": {"avgLevel": v}} for d, v in levels.items()]
-        api, _ = _hybrid(tmp_path, {SUMMARIES: {"data": rows}})
-        assert health.get_weekly_stress(api, "2026-12-23", 1)[0]["value"] == 26
 
 
 class TestActivities:
