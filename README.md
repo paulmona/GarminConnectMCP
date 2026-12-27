@@ -30,7 +30,7 @@ Best for a single machine. Claude Desktop spawns the server as a local process.
 
 ### Requirements
 
-- Python 3.11+
+- Python 3.12+
 - [uv](https://docs.astral.sh/uv/)
 - Garmin Connect account
 

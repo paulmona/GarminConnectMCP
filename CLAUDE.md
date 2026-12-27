@@ -83,7 +83,7 @@ _RequestLogMiddleware              # logs every REQ/RSP for debugging
 | File | Purpose |
 |------|---------|
 | `src/garmin_mcp/server.py` | All 13 tool definitions, `_SimpleOAuthProvider`, all ASGI middleware classes, `main()` entrypoint |
-| `src/garmin_mcp/garmin_client.py` | `GarminClient` — wraps `garminconnect.Garmin`, handles session caching via garth tokens, `call_with_retry()` for mid-session re-auth |
+| `src/garmin_mcp/garmin_client.py` | `GarminClient` — wraps `garminconnect.Garmin`, handles session caching via garminconnect's token store, `call_with_retry()` for mid-session re-auth |
 | `src/garmin_mcp/config.py` | `Settings.load()` — reads `GARMIN_EMAIL`/`GARMIN_PASSWORD`/`GARMIN_SESSION_DIR` env vars; raises `CredentialsNotConfiguredError` if unset |
 | `src/garmin_mcp/tools/activities.py` | `get_recent_activities`, `get_activity_detail`, `get_activities_in_range` |
 | `src/garmin_mcp/tools/health.py` | `get_hrv_trend`, `get_sleep_history`, `get_body_battery`, `get_resting_hr_trend` |
@@ -123,7 +123,7 @@ Fully in-memory; all state is lost on container restart (tokens, registered clie
 | `MCP_DEBUG` | No | Set to `true` to log full OAuth token request/response bodies and Bearer token prefixes. Off by default to prevent secret leakage |
 | `MCP_HOST` | No (default `0.0.0.0`) | SSE bind address |
 | `MCP_PORT` | No (default `8000`) | SSE port |
-| `GARMIN_SESSION_DIR` | No (default `config/.session`) | garth token cache directory |
+| `GARMIN_SESSION_DIR` | No (default `config/.session`) | Garmin token cache directory |
 
 ## CI/CD (GitHub Actions)
 
