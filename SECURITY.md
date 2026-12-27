@@ -8,7 +8,7 @@ Last reviewed: 2026-02-28
 
 ## 1. Credential Storage
 
-Garmin credentials are passed **exclusively via environment variables** (`GARMIN_EMAIL`, `GARMIN_PASSWORD`). They are never written to disk by this server.
+Garmin credentials are passed **exclusively via environment variables** (`GARMIN_PERSONAL_API_KEY`, `GARMIN_EMAIL`, `GARMIN_PASSWORD`). They are never written to disk by this server. The 24-hour access token obtained with the Personal API key is cached in the session directory with mode `0600`.
 
 | Deployment | Where credentials live |
 |------------|----------------------|
@@ -129,7 +129,7 @@ The tool modules (`health.py`, `activities.py`, `training.py`) use bare `except 
 
 ### Do NOT:
 
-- **Log credentials.** Never log `GARMIN_EMAIL` or `GARMIN_PASSWORD` at any level.
+- **Log credentials.** Never log `GARMIN_PERSONAL_API_KEY`, `GARMIN_EMAIL` or `GARMIN_PASSWORD` at any level.
 
 - **Commit `.session/` or credential files.** The session directory is gitignored. If you see it in `git status`, run `git rm --cached` immediately.
 

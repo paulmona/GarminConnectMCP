@@ -22,7 +22,9 @@ from .garmin_client import GarminClient
 NOT_CONFIGURED_MSG = json.dumps(
     {
         "error": "not_configured",
-        "message": "Garmin credentials not configured. Set GARMIN_EMAIL and GARMIN_PASSWORD environment variables.",
+        "message": "Garmin credentials not configured for this tool. Set GARMIN_PERSONAL_API_KEY for Garmin's "
+        "official API. Laps, GPS traces, readiness, race predictions, records, gear and workouts also need "
+        "GARMIN_EMAIL and GARMIN_PASSWORD.",
     }
 )
 

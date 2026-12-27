@@ -24,6 +24,23 @@ Ask Claude questions like *"How was my recovery this week?"*, *"Am I ready for a
 
 ---
 
+## Data sources
+
+The server can use two sources, and works best with both:
+
+| Source | Configure with | Provides |
+|--------|----------------|----------|
+| [Garmin Connect Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-api/) (official, read-only) | `GARMIN_PERSONAL_API_KEY` | Activities, daily health, sleep, HRV, Body Battery, stress, steps, VO2 max, fitness age, weight |
+| [garminconnect](https://github.com/cyberjunky/python-garminconnect) (unofficial) | `GARMIN_EMAIL`, `GARMIN_PASSWORD` | Laps, GPS and HR traces, typed splits, weather, gear, intraday steps, readiness, training status, race predictions, endurance score, lactate threshold, personal records, training plans, workouts and workout uploads |
+
+- **Both set:** the official API is used wherever it has the data, and garminconnect covers the rest. If an official request fails, the server falls back to garminconnect.
+- **Only the key set:** no Garmin password is stored. Tools that need garminconnect return a `not_configured` message.
+- **Only email and password set:** everything goes through garminconnect, as before.
+
+Create a key on the Personal API Key page in Garmin Connect Web. Garmin shows it once, and it expires after at most one year. The Personal API is for personal, non-commercial use.
+
+---
+
 ## Option A — Local (Claude Desktop, stdio)
 
 Best for a single machine. Claude Desktop spawns the server as a local process.
@@ -120,8 +137,9 @@ Replace `localhost` with your server's IP or hostname if running remotely.
 
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
-| `GARMIN_EMAIL` | Yes | — | Garmin Connect email |
-| `GARMIN_PASSWORD` | Yes | — | Garmin Connect password |
+| `GARMIN_PERSONAL_API_KEY` | One of the two sources | — | Key for Garmin's official Personal API |
+| `GARMIN_EMAIL` | One of the two sources | — | Garmin Connect email, for garminconnect |
+| `GARMIN_PASSWORD` | With `GARMIN_EMAIL` | — | Garmin Connect password |
 | `MCP_MODE` | No | `stdio` | Set to `sse` for Docker/remote |
 | `MCP_API_KEY` | No | — | Bearer token; enables OAuth server. Strongly recommended when exposing over the internet |
 | `MCP_TOTP_SECRET` | Yes (when `MCP_API_KEY` set) | — | Base32 TOTP secret for 2FA on OAuth `/authorize`. Required to prevent unauthorized token issuance. Generate with: `python3 -c "import pyotp; print(pyotp.random_base32())"` |
@@ -137,7 +155,9 @@ Replace `localhost` with your server's IP or hostname if running remotely.
 ```
 src/garmin_mcp/
 ├── server.py          # MCP server — 13 tool definitions
-├── garmin_client.py   # Garmin auth with session caching and auto re-auth
+├── garmin_client.py   # Chooses the data source; garminconnect auth and session caching
+├── personal_api.py    # HTTP client for Garmin's official Personal API
+├── hybrid_api.py      # Maps garminconnect calls to the official API, with fallback
 ├── config.py          # Settings loader (reads env vars)
 └── tools/
     ├── activities.py  # Activity tools

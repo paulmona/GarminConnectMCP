@@ -84,7 +84,9 @@ _RequestLogMiddleware              # logs every REQ/RSP for debugging
 |------|---------|
 | `src/garmin_mcp/server.py` | All 13 tool definitions, `_SimpleOAuthProvider`, all ASGI middleware classes, `main()` entrypoint |
 | `src/garmin_mcp/garmin_client.py` | `GarminClient` — wraps `garminconnect.Garmin`, handles session caching via garminconnect's token store, `call_with_retry()` for mid-session re-auth |
-| `src/garmin_mcp/config.py` | `Settings.load()` — reads `GARMIN_EMAIL`/`GARMIN_PASSWORD`/`GARMIN_SESSION_DIR` env vars; raises `CredentialsNotConfiguredError` if unset |
+| `src/garmin_mcp/config.py` | `Settings.load()` — reads `GARMIN_PERSONAL_API_KEY`/`GARMIN_EMAIL`/`GARMIN_PASSWORD`/`GARMIN_SESSION_DIR` env vars; raises `CredentialsNotConfiguredError` if there is neither a key nor a login |
+| `src/garmin_mcp/personal_api.py` | HTTP client for Garmin's official Personal API: key to 24h bearer token exchange, token cache |
+| `src/garmin_mcp/hybrid_api.py` | `HybridApi`: garminconnect-shaped methods served by the official API; anything undefined goes to garminconnect |
 | `src/garmin_mcp/tools/activities.py` | `get_recent_activities`, `get_activity_detail`, `get_activities_in_range` |
 | `src/garmin_mcp/tools/health.py` | `get_hrv_trend`, `get_sleep_history`, `get_body_battery`, `get_resting_hr_trend` |
 | `src/garmin_mcp/tools/training.py` | `get_training_status`, `get_race_predictions`, `get_weekly_summary`, `get_recovery_snapshot` |
@@ -113,7 +115,8 @@ Fully in-memory; all state is lost on container restart (tokens, registered clie
 
 | Variable | Required | Description |
 |----------|----------|-------------|
-| `GARMIN_EMAIL` | Yes | Garmin Connect email |
+| `GARMIN_PERSONAL_API_KEY` | Key or login | Official Personal API key |
+| `GARMIN_EMAIL` | Key or login | Garmin Connect email |
 | `GARMIN_PASSWORD` | Yes | Garmin Connect password |
 | `MCP_MODE` | No (default `stdio`) | `sse` for Docker/remote |
 | `MCP_API_KEY` | No | Bearer token; enables OAuth server when set in SSE mode |
