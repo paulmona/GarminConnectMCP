@@ -1,5 +1,6 @@
 """Tests for the TOTP gate ASGI middleware and startup validation."""
 
+import asyncio
 from urllib.parse import urlencode
 
 import pyotp
@@ -95,6 +96,23 @@ class TestTOTPGateMiddleware:
         assert "response_type=code" in qs
         assert "client_id=abc" in qs
         assert "totp_code" not in qs
+
+    async def test_post_valid_totp_does_not_hang_when_inner_app_reads_body(self):
+        async def body_reading_app(scope, receive, send):
+            assert (await receive())["body"] == b""
+            await _simple_app(scope, receive, send)
+
+        mw = _TOTPGateMiddleware(body_reading_app, _TEST_SECRET)
+        form_body = urlencode({"client_id": "abc", "totp_code": pyotp.TOTP(_TEST_SECRET).now()}).encode()
+        incoming: asyncio.Queue = asyncio.Queue()  # like a real server, delivers the body once and then blocks
+        incoming.put_nowait({"type": "http.request", "body": form_body, "more_body": False})
+        sent: list[dict] = []
+
+        async def send(event):
+            sent.append(event)
+
+        await asyncio.wait_for(mw(_make_scope(method="POST"), incoming.get, send), timeout=2)
+        assert sent[0]["status"] == 200
 
     async def test_post_invalid_totp_shows_error(self):
         mw = _TOTPGateMiddleware(_simple_app, _TEST_SECRET)

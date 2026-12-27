@@ -1489,8 +1489,14 @@ class _TOTPGateMiddleware:
             if pyotp.TOTP(self._totp_secret).verify(totp_code):
                 oauth_params = {k: v[0] for k, v in form_data.items() if k != "totp_code"}
                 new_qs = urlencode(oauth_params)
-                new_scope = {**scope, "method": "GET", "query_string": new_qs.encode()}
-                return await self._app(new_scope, receive, send)
+                headers = [(k, v) for k, v in scope["headers"] if k not in (b"content-length", b"content-type")]
+                new_scope = {**scope, "method": "GET", "query_string": new_qs.encode(), "headers": headers}
+
+                # The form body is already consumed, so an inner app that reads it would wait forever.
+                async def empty_receive():
+                    return {"type": "http.request", "body": b"", "more_body": False}
+
+                return await self._app(new_scope, empty_receive, send)
 
             params = {k: v for k, v in form_data.items() if k != "totp_code"}
             body = self._render_form(params, error="Invalid code. Please try again.")

@@ -1,11 +1,13 @@
 """Tests for garmin_mcp.garmin_client.GarminClient."""
 
+import re
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
-from garminconnect import GarminConnectAuthenticationError
+from garminconnect import Garmin, GarminConnectAuthenticationError
 
+import garmin_mcp.tools
 from garmin_mcp.config import CredentialsNotConfiguredError, Settings
 from garmin_mcp.garmin_client import GarminClient
 
@@ -41,7 +43,6 @@ class TestApiProperty:
     def test_api_returns_authenticated_client(self, MockGarmin, tmp_path):
         settings = _make_settings(tmp_path)
         mock_instance = MockGarmin.return_value
-        mock_instance.garth = MagicMock()
 
         gc = GarminClient(settings=settings)
         api = gc.api
@@ -52,8 +53,6 @@ class TestApiProperty:
     @patch("garmin_mcp.garmin_client.Garmin")
     def test_api_caches_client_across_calls(self, MockGarmin, tmp_path):
         settings = _make_settings(tmp_path)
-        mock_instance = MockGarmin.return_value
-        mock_instance.garth = MagicMock()
 
         gc = GarminClient(settings=settings)
         first = gc.api
@@ -71,47 +70,23 @@ class TestAuthenticate:
     def test_token_login_succeeds(self, MockGarmin, tmp_path):
         settings = _make_settings(tmp_path)
         mock_instance = MockGarmin.return_value
-        mock_instance.garth = MagicMock()
 
         gc = GarminClient(settings=settings)
         result = gc._authenticate()
 
         assert result is mock_instance
-        # First call uses tokenstore
         token_path = str(settings.session_dir / "tokens")
         mock_instance.login.assert_called_once_with(tokenstore=token_path)
-        # Tokens saved
-        mock_instance.garth.dump.assert_called_once_with(token_path)
 
     @patch("garmin_mcp.garmin_client.Garmin")
-    def test_falls_back_to_fresh_login(self, MockGarmin, tmp_path):
-        settings = _make_settings(tmp_path)
-        mock_instance = MockGarmin.return_value
-        mock_instance.garth = MagicMock()
-
-        # First login (with tokenstore) fails; second (fresh) succeeds
-        mock_instance.login.side_effect = [
-            GarminConnectAuthenticationError("bad token"),
-            None,
-        ]
-
-        gc = GarminClient(settings=settings)
-        result = gc._authenticate()
-
-        assert result is mock_instance
-        assert mock_instance.login.call_count == 2
-        # Second call is without tokenstore
-        mock_instance.login.assert_called_with()
-
-    @patch("garmin_mcp.garmin_client.Garmin")
-    def test_raises_when_both_attempts_fail(self, MockGarmin, tmp_path):
+    def test_raises_when_login_fails(self, MockGarmin, tmp_path):
         settings = _make_settings(tmp_path)
         mock_instance = MockGarmin.return_value
 
         mock_instance.login.side_effect = GarminConnectAuthenticationError("invalid")
 
         gc = GarminClient(settings=settings)
-        with pytest.raises(GarminConnectAuthenticationError, match="after retry"):
+        with pytest.raises(GarminConnectAuthenticationError, match="Failed to authenticate"):
             gc._authenticate()
 
     @patch("garmin_mcp.garmin_client.Garmin")
@@ -122,8 +97,6 @@ class TestAuthenticate:
             garmin_password="pw",
             session_dir=session_dir,
         )
-        mock_instance = MockGarmin.return_value
-        mock_instance.garth = MagicMock()
 
         gc = GarminClient(settings=settings)
         gc._authenticate()
@@ -133,8 +106,6 @@ class TestAuthenticate:
     @patch("garmin_mcp.garmin_client.Garmin")
     def test_passes_credentials_to_garmin(self, MockGarmin, tmp_path):
         settings = _make_settings(tmp_path)
-        mock_instance = MockGarmin.return_value
-        mock_instance.garth = MagicMock()
 
         gc = GarminClient(settings=settings)
         gc._authenticate()
@@ -152,7 +123,6 @@ class TestCallWithRetry:
     def test_succeeds_on_first_attempt(self, MockGarmin, tmp_path):
         settings = _make_settings(tmp_path)
         mock_instance = MockGarmin.return_value
-        mock_instance.garth = MagicMock()
 
         gc = GarminClient(settings=settings)
         fn = MagicMock(return_value={"data": 42})
@@ -165,8 +135,6 @@ class TestCallWithRetry:
     @patch("garmin_mcp.garmin_client.Garmin")
     def test_retries_after_auth_error(self, MockGarmin, tmp_path):
         settings = _make_settings(tmp_path)
-        mock_instance = MockGarmin.return_value
-        mock_instance.garth = MagicMock()
 
         gc = GarminClient(settings=settings)
         fn = MagicMock(
@@ -186,8 +154,6 @@ class TestCallWithRetry:
     @patch("garmin_mcp.garmin_client.Garmin")
     def test_raises_if_retry_also_fails(self, MockGarmin, tmp_path):
         settings = _make_settings(tmp_path)
-        mock_instance = MockGarmin.return_value
-        mock_instance.garth = MagicMock()
 
         gc = GarminClient(settings=settings)
         fn = MagicMock(side_effect=GarminConnectAuthenticationError("permanent"))
@@ -200,8 +166,6 @@ class TestCallWithRetry:
     @patch("garmin_mcp.garmin_client.Garmin")
     def test_credentials_not_configured_not_retried(self, MockGarmin, tmp_path):
         settings = _make_settings(tmp_path)
-        mock_instance = MockGarmin.return_value
-        mock_instance.garth = MagicMock()
 
         gc = GarminClient(settings=settings)
         fn = MagicMock(side_effect=CredentialsNotConfiguredError("not configured"))
@@ -213,16 +177,26 @@ class TestCallWithRetry:
         fn.assert_called_once()
 
 
-class TestSaveTokens:
-    """Test _save_tokens static method."""
+class TestRealLibrary:
+    """Exercise the installed garminconnect, since mocks hide API changes."""
 
-    def test_saves_tokens_to_path(self):
-        mock_client = MagicMock()
-        GarminClient._save_tokens(mock_client, "/tmp/tokens")
-        mock_client.garth.dump.assert_called_once_with("/tmp/tokens")
+    def test_saved_tokens_are_reused_without_credentials_login(self, tmp_path):
+        settings = _make_settings(tmp_path)
+        saved = Garmin()
+        saved.client.di_token = "header.e30.signature"
+        saved.client.dump(str(settings.session_dir / "tokens"))
 
-    def test_swallows_exceptions_on_save_failure(self):
-        mock_client = MagicMock()
-        mock_client.garth.dump.side_effect = OSError("disk full")
-        # Should not raise
-        GarminClient._save_tokens(mock_client, "/tmp/tokens")
+        with (
+            patch.object(Garmin, "_load_profile_and_settings"),
+            patch("garminconnect.client.Client.login") as credentials_login,
+        ):
+            api = GarminClient(settings=settings).api
+
+        assert api.client.di_token == "header.e30.signature"
+        credentials_login.assert_not_called()
+
+    def test_every_method_the_tools_call_exists(self):
+        tools = Path(garmin_mcp.tools.__file__).parent
+        called = {m for f in tools.glob("*.py") for m in re.findall(r"\bapi\.(\w+)\(", f.read_text())}
+        assert called
+        assert [m for m in sorted(called) if not hasattr(Garmin, m)] == []
