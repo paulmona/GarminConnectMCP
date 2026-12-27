@@ -76,31 +76,13 @@ class GarminClient:
         os.chmod(token_dir, stat.S_IRWXU)
         token_path = str(token_dir / "tokens")
 
+        # login() reuses saved tokens, falls back to the credentials, and saves new tokens itself.
         try:
             client.login(tokenstore=token_path)
-            logger.info("Authenticated with Garmin Connect")
-            self._save_tokens(client, token_path)
-            return client
-        except Exception:
-            logger.warning("Cached token login failed, attempting fresh login")
-
-        # Retry with fresh credentials (no tokenstore)
-        try:
-            client.login()
-            logger.info("Fresh login succeeded")
-            self._save_tokens(client, token_path)
-            return client
         except (
             GarminConnectAuthenticationError,
             GarminConnectConnectionError,
         ) as exc:
-            raise GarminConnectAuthenticationError("Failed to authenticate with Garmin Connect after retry") from exc
-
-    @staticmethod
-    def _save_tokens(client: Garmin, token_path: str) -> None:
-        """Persist garth tokens to disk."""
-        try:
-            client.garth.dump(token_path)
-            logger.debug("Tokens saved to %s", token_path)
-        except Exception:
-            logger.warning("Failed to save tokens", exc_info=True)
+            raise GarminConnectAuthenticationError("Failed to authenticate with Garmin Connect") from exc
+        logger.info("Authenticated with Garmin Connect")
+        return client
