@@ -208,6 +208,13 @@ ACTIVITY = {
 }
 
 
+    def test_weekly_stress_rounds_down_like_garmin(self, tmp_path):
+        levels = {"2026-12-22": 26, "2026-12-23": 27}
+        rows = [{"calendarDate": d, "stress": {"avgLevel": v}} for d, v in levels.items()]
+        api, _ = _hybrid(tmp_path, {SUMMARIES: {"data": rows}})
+        assert health.get_weekly_stress(api, "2026-12-23", 1)[0]["value"] == 26
+
+
 class TestActivities:
     def test_for_date(self, tmp_path):
         api, fake = _hybrid(tmp_path, {SEARCH: [ACTIVITY]})

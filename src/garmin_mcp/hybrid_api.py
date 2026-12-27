@@ -270,8 +270,8 @@ class HybridApi:
         return [
             {
                 "eventType": e.get("eventType"),
-                "title": e.get("activityName") or e.get("shortFeedback"),
-                "impact": e.get("feedbackType"),
+                "title": e.get("activityName") or _feedback(e.get("shortFeedback")),
+                "impact": _feedback(e.get("feedbackType")),
                 "durationInSeconds": _seconds(e.get("durationInMillis")),
                 "bodyBatteryChange": e.get("bodyBatteryImpact"),
             }
@@ -367,7 +367,8 @@ class HybridApi:
             # Garmin reports negative levels when there was too little data to measure.
             valid = [v for v in levels if v is not None and v >= 0]
             if valid:
-                results.append({"calendarDate": days[0], "value": round(sum(valid) / len(valid))})
+                # Garmin rounds its own weekly figure down.
+                results.append({"calendarDate": days[0], "value": sum(valid) // len(valid)})
         return results
 
     @_official
@@ -462,7 +463,9 @@ class HybridApi:
             _in_grams(m) for d in data.get("dailyWeightSummaries") or [] for m in d.get("allWeightMetrics") or []
         ]
         return {
-            "dateWeightList": sorted(entries, key=lambda e: (e.get("calendarDate") or "", e.get("timestampGMT") or 0)),
+            "dateWeightList": sorted(
+                entries, key=lambda e: (e.get("calendarDate") or "", e.get("timestampGMT") or 0), reverse=True
+            ),
             "totalAverage": _in_grams(data.get("totalAverage") or {}),
         }
 
@@ -482,6 +485,10 @@ def _seconds(millis: int | None) -> int | None:
     return None if millis is None else round(millis / 1000)
 
 
+def _feedback(value: str | None) -> str | None:
+    return None if value == "NONE" else value
+
+
 def _zones(activity: dict[str, Any], prefix: str, count: int) -> list[dict[str, Any]]:
     times = [(n, activity.get(f"{prefix}_{n}")) for n in range(1, count + 1)]
     return [{"zoneNumber": n, "secsInZone": secs} for n, secs in times if secs is not None]
@@ -495,6 +502,6 @@ def _aggregate(rows: list[dict[str, Any]], field: str) -> dict[str, float] | Non
 
 
 def _in_grams(entry: dict[str, Any]) -> dict[str, Any]:
-    """Garmin documents kilograms, but the same endpoint has always returned grams. Accept both."""
+    """Garmin documents kilograms but the endpoint returns grams. Accept both."""
     masses = {k: entry[k] for k in ("weight", "boneMass", "muscleMass") if entry.get(k)}
     return {**entry, **{k: v * 1000 if v < 1000 else v for k, v in masses.items()}}
